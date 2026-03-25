@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>팀 헬스체크</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface2: #334155;
+    --border: #475569;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --accent: #6366f1;
+    --accent-hover: #818cf8;
+    --good: #22c55e;
+    --mid: #f59e0b;
+    --bad: #ef4444;
+    --info: #38bdf8;
+    --radius: 12px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+  .app { max-width:1000px; margin:0 auto; padding:24px 16px; }
+  header { text-align:center; margin-bottom:32px; }
+  header h1 { font-size:28px; font-weight:700; margin-bottom:4px; }
+  header p { color:var(--text-muted); font-size:14px; }
+
+  /* Tabs */
+  .tabs { display:flex; gap:4px; background:var(--surface); border-radius:var(--radius); padding:4px; margin-bottom:24px; overflow-x:auto; }
+  .tab { flex:1; padding:10px 12px; border:none; background:none; color:var(--text-muted); font-size:13px; font-weight:500; border-radius:8px; cursor:pointer; transition:all .2s; white-space:nowrap; }
+  .tab.active { background:var(--accent); color:white; }
+  .tab:hover:not(.active) { color:var(--text); background:var(--surface2); }
+
+  .panel { display:none; }
+  .panel.active { display:block; }
+
+  /* Cards */
+  .card { background:var(--surface); border-radius:var(--radius); padding:20px; margin-bottom:16px; border:1px solid transparent; transition:border-color .2s; }
+  .card:hover { border-color:var(--border); }
+  .card h3 { font-size:16px; font-weight:600; margin-bottom:12px; }
+
+  /* Form */
+  label { display:block; font-size:13px; color:var(--text-muted); margin-bottom:6px; font-weight:500; }
+  input[type="text"], input[type="date"], select, textarea.form-textarea {
+    width:100%; padding:10px 12px; background:var(--surface2); border:1px solid var(--border);
+    border-radius:8px; color:var(--text); font-size:14px; outline:none; transition:border-color .2s; font-family:inherit;
+  }
+  input:focus, select:focus, textarea.form-textarea:focus { border-color:var(--accent); }
+  .form-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px; }
+  .form-group { margin-bottom:12px; }
+
+  /* Buttons */
+  .btn { padding:10px 20px; border:none; border-radius:8px; font-size:14px; font-weight:500; cursor:pointer; transition:all .2s; }
+  .btn-primary { background:var(--accent); color:white; }
+  .btn-primary:hover { background:var(--accent-hover); }
+  .btn-danger { background:transparent; color:var(--bad); border:1px solid var(--bad); }
+  .btn-danger:hover { background:var(--bad); color:white; }
+  .btn-secondary { background:var(--surface2); color:var(--text); }
+  .btn-secondary:hover { background:var(--border); }
+  .btn-sm { padding:6px 12px; font-size:12px; }
+  .btn-group { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+
+  /* Member tags */
+  .member-list { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .member-tag { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; background:var(--surface2); border-radius:20px; font-size:13px; }
+  .member-tag .remove { cursor:pointer; color:var(--text-muted); font-size:16px; line-height:1; }
+  .member-tag .remove:hover { color:var(--bad); }
+
+  /* Checkin - 5 level scale */
+  .checkin-item { padding:16px 0; border-bottom:1px solid var(--surface2); }
+  .checkin-item:last-child { border-bottom:none; }
+  .checkin-item-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  .checkin-name { font-weight:600; font-size:15px; }
+
+  .category-row { display:flex; align-items:center; gap:12px; padding:6px 0; }
+  .category-label { width:100px; font-size:13px; color:var(--text-muted); flex-shrink:0; }
+  .scale-buttons { display:flex; gap:6px; }
+  .scale-btn {
+    width:40px; height:40px; border-radius:50%; border:2px solid var(--border);
+    background:none; font-size:16px; cursor:pointer; transition:all .2s;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .scale-btn:hover { transform:scale(1.1); }
+  .scale-btn.selected { border-width:3px; }
+  .scale-btn[data-val="1"].selected { border-color:var(--bad); background:rgba(239,68,68,.15); }
+  .scale-btn[data-val="2"].selected { border-color:#f97316; background:rgba(249,115,22,.15); }
+  .scale-btn[data-val="3"].selected { border-color:var(--mid); background:rgba(245,158,11,.15); }
+  .scale-btn[data-val="4"].selected { border-color:#84cc16; background:rgba(132,204,22,.15); }
+  .scale-btn[data-val="5"].selected { border-color:var(--good); background:rgba(34,197,94,.15); }
+
+  .checkin-note { width:100%; margin-top:6px; padding:8px 12px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-size:13px; resize:none; outline:none; font-family:inherit; }
+  .checkin-note:focus { border-color:var(--accent); }
+
+  /* Stats */
+  .stat-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:24px; }
+  .stat-card { background:var(--surface); border-radius:var(--radius); padding:16px; text-align:center; }
+  .stat-value { font-size:28px; font-weight:700; margin-bottom:2px; }
+  .stat-label { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; }
+
+  /* Mood badge */
+  .mood-badge { display:inline-block; padding:2px 10px; border-radius:12px; font-size:13px; font-weight:600; }
+  .mood-5 { background:rgba(34,197,94,.15); color:var(--good); }
+  .mood-4 { background:rgba(132,204,22,.15); color:#84cc16; }
+  .mood-3 { background:rgba(245,158,11,.15); color:var(--mid); }
+  .mood-2 { background:rgba(249,115,22,.15); color:#f97316; }
+  .mood-1 { background:rgba(239,68,68,.15); color:var(--bad); }
+
+  /* Chart */
+  .chart-container { position:relative; height:300px; margin:16px 0; }
+
+  /* Alert banner */
+  .alert-banner { background:rgba(239,68,68,.1); border:1px solid rgba(239,68,68,.3); border-radius:var(--radius); padding:16px; margin-bottom:16px; }
+  .alert-banner h4 { color:var(--bad); font-size:14px; margin-bottom:8px; }
+  .alert-item { font-size:13px; padding:4px 0; color:var(--text-muted); }
+  .alert-item strong { color:var(--text); }
+
+  /* Change indicator */
+  .change-up { color:var(--good); font-size:12px; font-weight:600; }
+  .change-down { color:var(--bad); font-size:12px; font-weight:600; }
+  .change-same { color:var(--text-muted); font-size:12px; }
+
+  /* History table */
+  .history-table { width:100%; border-collapse:collapse; font-size:14px; }
+  .history-table th { text-align:left; padding:10px 12px; border-bottom:2px solid var(--surface2); color:var(--text-muted); font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
+  .history-table td { padding:10px 12px; border-bottom:1px solid var(--surface2); }
+  .session-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+  .session-header h3 { margin-bottom:0; }
+
+  /* Period selector */
+  .period-selector { display:flex; gap:8px; align-items:center; margin-bottom:16px; flex-wrap:wrap; }
+  .period-selector label { margin-bottom:0; }
+
+  /* Anonymous */
+  .anon-setup { text-align:center; padding:24px; }
+  .anon-code { font-size:48px; font-weight:700; letter-spacing:8px; color:var(--accent); margin:16px 0; font-family:monospace; }
+  .anon-url { font-size:13px; color:var(--text-muted); word-break:break-all; background:var(--surface2); padding:12px; border-radius:8px; margin:12px 0; user-select:all; }
+  .anon-input-view { max-width:500px; margin:0 auto; }
+  .anon-member-select { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:8px; margin:16px 0; }
+  .anon-member-btn { padding:12px; background:var(--surface2); border:2px solid var(--border); border-radius:8px; color:var(--text); font-size:14px; cursor:pointer; transition:all .2s; }
+  .anon-member-btn:hover { border-color:var(--accent); }
+  .anon-member-btn.selected { border-color:var(--accent); background:rgba(99,102,241,.15); }
+
+  /* Action items */
+  .action-item { display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid var(--surface2); }
+  .action-item:last-child { border-bottom:none; }
+  .action-check { width:20px; height:20px; border-radius:4px; border:2px solid var(--border); background:none; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all .2s; flex-shrink:0; color:transparent; font-size:14px; }
+  .action-check.done { background:var(--good); border-color:var(--good); color:white; }
+  .action-text { flex:1; font-size:14px; }
+  .action-text.done { text-decoration:line-through; color:var(--text-muted); }
+  .action-meta { font-size:11px; color:var(--text-muted); }
+  .action-delete { background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:16px; padding:4px; }
+  .action-delete:hover { color:var(--bad); }
+
+  /* Kudos wall */
+  .kudos-item { background:var(--surface2); border-radius:8px; padding:12px 16px; margin-bottom:8px; }
+  .kudos-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
+  .kudos-from { font-weight:600; font-size:14px; }
+  .kudos-to { color:var(--accent); font-weight:500; }
+  .kudos-date { font-size:11px; color:var(--text-muted); }
+  .kudos-msg { font-size:14px; color:var(--text-muted); }
+  .kudos-delete { background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:14px; }
+  .kudos-delete:hover { color:var(--bad); }
+
+  /* Empty */
+  .empty { text-align:center; padding:48px 24px; color:var(--text-muted); }
+  .empty-icon { font-size:48px; margin-bottom:12px; }
+
+  /* Toast */
+  .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(100px); background:var(--accent); color:white; padding:12px 24px; border-radius:8px; font-size:14px; font-weight:500; opacity:0; transition:all .3s; z-index:100; }
+  .toast.show { transform:translateX(-50%) translateY(0); opacity:1; }
+
+  /* Modal overlay */
+  .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center; z-index:50; padding:16px; }
+  .modal-overlay.show { display:flex; }
+  .modal { background:var(--surface); border-radius:var(--radius); padding:24px; max-width:500px; width:100%; max-height:80vh; overflow-y:auto; }
+  .modal h3 { margin-bottom:16px; }
+
+  /* responsive */
+  @media(max-width:640px) {
+    .stat-grid { grid-template-columns:repeat(2,1fr); }
+    .form-row { grid-template-columns:1fr; }
+    .scale-btn { width:34px; height:34px; font-size:14px; }
+    .category-label { width:72px; font-size:12px; }
+    .tabs { gap:2px; }
+    .tab { padding:8px 6px; font-size:12px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Team Health Check</h1>
+    <p>팀원들의 컨디션을 주기적으로 확인하세요</p>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="checkin">체크인</button>
+    <button class="tab" data-tab="anonymous">익명 체크인</button>
+    <button class="tab" data-tab="dashboard">대시보드</button>
+    <button class="tab" data-tab="history">히스토리</button>
+    <button class="tab" data-tab="actions">액션</button>
+    <button class="tab" data-tab="kudos">응원</button>
+    <button class="tab" data-tab="settings">설정</button>
+  </div>
+
+  <!-- 체크인 -->
+  <div id="checkin" class="panel active">
+    <div class="card">
+      <h3>새 헬스체크 세션 (팀장 입력)</h3>
+      <div class="form-row">
+        <div class="form-group">
+          <label>날짜</label>
+          <input type="date" id="checkin-date">
+        </div>
+        <div class="form-group">
+          <label>세션 메모 (선택)</label>
+          <input type="text" id="session-note" placeholder="예: 3월 2주차 정기 체크인">
+        </div>
+      </div>
+      <div id="checkin-members"></div>
+      <div class="btn-group">
+        <button class="btn btn-primary" id="save-checkin">저장하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 익명 체크인 -->
+  <div id="anonymous" class="panel">
+    <div class="card" id="anon-manager-view">
+      <h3>익명 체크인 세션</h3>
+      <p style="font-size:13px;color:var(--text-muted);margin-bottom:16px;">세션을 열면 팀원들이 각자 본인의 컨디션을 직접 입력할 수 있습니다.</p>
+      <div class="form-row">
+        <div class="form-group">
+          <label>날짜</label>
+          <input type="date" id="anon-date">
+        </div>
+        <div class="form-group">
+          <label>세션 메모 (선택)</label>
+          <input type="text" id="anon-session-note" placeholder="예: 3월 2주차">
+        </div>
+      </div>
+      <div class="btn-group">
+        <button class="btn btn-primary" id="open-anon-session">세션 열기</button>
+        <button class="btn btn-secondary" id="close-anon-session" style="display:none;">세션 닫기 & 저장</button>
+      </div>
+      <div id="anon-status" style="margin-top:16px;"></div>
+    </div>
+
+    <div class="card" id="anon-input-view" style="display:none;">
+      <h3>컨디션 입력</h3>
+      <p style="font-size:13px;color:var(--text-muted);margin-bottom:16px;">본인 이름을 선택하고 컨디션을 입력해주세요.</p>
+      <div class="anon-member-select" id="anon-member-select"></div>
+      <div id="anon-input-form" style="display:none;"></div>
+      <div class="btn-group">
+        <button class="btn btn-primary" id="submit-anon" style="display:none;">제출하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 대시보드 -->
+  <div id="dashboard" class="panel">
+    <div id="alert-container"></div>
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="stat-value" id="stat-avg">-</div>
+        <div class="stat-label">전체 평균</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="stat-sessions">0</div>
+        <div class="stat-label">총 세션</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="stat-members">0</div>
+        <div class="stat-label">팀원 수</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="stat-latest-avg">-</div>
+        <div class="stat-label">최근 세션 평균</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>팀 평균 추이</h3>
+      <div class="chart-container"><canvas id="trend-chart"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h3>개인별 추이</h3>
+      <div class="chart-container" style="height:350px;"><canvas id="member-trend-chart"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h3>카테고리별 평균</h3>
+      <div class="chart-container"><canvas id="category-chart"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h3>최근 세션 상세</h3>
+      <div id="latest-session-detail"></div>
+    </div>
+  </div>
+
+  <!-- 히스토리 -->
+  <div id="history" class="panel">
+    <div class="period-selector">
+      <label>기간:</label>
+      <select id="history-period">
+        <option value="all">전체</option>
+        <option value="3">최근 3개월</option>
+        <option value="6">최근 6개월</option>
+        <option value="12">최근 12개월</option>
+      </select>
+      <label style="margin-left:12px">멤버:</label>
+      <select id="history-member"><option value="all">전체</option></select>
+    </div>
+    <div id="history-content"></div>
+  </div>
+
+  <!-- 액션 아이템 -->
+  <div id="actions" class="panel">
+    <div class="card">
+      <h3>새 액션 아이템</h3>
+      <div class="form-row">
+        <div class="form-group">
+          <label>대상 멤버</label>
+          <select id="action-member"></select>
+        </div>
+        <div class="form-group">
+          <label>유형</label>
+          <select id="action-type">
+            <option value="1on1">1:1 미팅</option>
+            <option value="followup">후속 확인</option>
+            <option value="support">지원 필요</option>
+            <option value="other">기타</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>내용</label>
+        <input type="text" id="action-text" placeholder="예: 업무량 조정 논의">
+      </div>
+      <button class="btn btn-primary btn-sm" id="add-action">추가</button>
+    </div>
+
+    <div class="card">
+      <h3>진행 중</h3>
+      <div id="actions-pending"></div>
+    </div>
+
+    <div class="card">
+      <h3>완료</h3>
+      <div id="actions-done"></div>
+    </div>
+  </div>
+
+  <!-- 응원 월 -->
+  <div id="kudos" class="panel">
+    <div class="card">
+      <h3>응원 & 감사 보내기</h3>
+      <div class="form-row">
+        <div class="form-group">
+          <label>보내는 사람</label>
+          <select id="kudos-from"></select>
+        </div>
+        <div class="form-group">
+          <label>받는 사람</label>
+          <select id="kudos-to"></select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>메시지</label>
+        <input type="text" id="kudos-msg" placeholder="고마워요! 수고했어요! 멋져요!">
+      </div>
+      <button class="btn btn-primary btn-sm" id="send-kudos">보내기</button>
+    </div>
+
+    <div class="card">
+      <h3>응원 월</h3>
+      <div id="kudos-wall"></div>
+    </div>
+  </div>
+
+  <!-- 설정 -->
+  <div id="settings" class="panel">
+    <div class="card">
+      <h3>체크인 주기</h3>
+      <div class="form-group">
+        <select id="frequency">
+          <option value="7">매주</option>
+          <option value="14">2주마다</option>
+          <option value="30">한 달마다</option>
+        </select>
+      </div>
+      <p style="font-size:13px;color:var(--text-muted);margin-top:4px;" id="next-checkin-info"></p>
+    </div>
+
+    <div class="card">
+      <h3>체크 카테고리</h3>
+      <p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">체크인 시 확인할 항목들을 관리합니다.</p>
+      <div class="form-group">
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="new-category" placeholder="새 카테고리 이름">
+          <button class="btn btn-primary btn-sm" id="add-category">추가</button>
+        </div>
+      </div>
+      <div class="member-list" id="category-list"></div>
+    </div>
+
+    <div class="card">
+      <h3>팀원 관리</h3>
+      <div class="form-group">
+        <label>새 팀원 추가</label>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="new-member" placeholder="이름 입력">
+          <button class="btn btn-primary" id="add-member">추가</button>
+        </div>
+      </div>
+      <div class="member-list" id="member-list"></div>
+    </div>
+
+    <div class="card">
+      <h3>데이터 관리</h3>
+      <div class="btn-group">
+        <button class="btn btn-primary btn-sm" id="export-data">내보내기 (JSON)</button>
+        <button class="btn btn-secondary btn-sm" id="import-data">가져오기</button>
+        <input type="file" id="import-file" accept=".json" style="display:none">
+        <button class="btn btn-danger btn-sm" id="reset-data">초기화</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ==================== Data ====================
+const SK = 'team-healthcheck-v2';
+const CATEGORIES_DEFAULT = ['업무 만족도','업무량 부담','팀 분위기','성장 느낌'];
+
+function loadData() {
+  const raw = localStorage.getItem(SK);
+  if (raw) {
+    const d = JSON.parse(raw);
+    if (!d.categories) d.categories = [...CATEGORIES_DEFAULT];
+    if (!d.actions) d.actions = [];
+    if (!d.kudos) d.kudos = [];
+    if (!d.anonSession) d.anonSession = null;
+    return d;
+  }
+  return { members:[], sessions:[], frequency:14, categories:[...CATEGORIES_DEFAULT], actions:[], kudos:[], anonSession:null };
+}
+
+function save() { localStorage.setItem(SK, JSON.stringify(D)); }
+let D = loadData();
+
+// Migrate v1 data
+(function migrateV1() {
+  const old = localStorage.getItem('team-healthcheck');
+  if (old && !D.sessions.length) {
+    try {
+      const v1 = JSON.parse(old);
+      if (v1.sessions && v1.sessions.length) {
+        D.members = v1.members || [];
+        D.frequency = v1.frequency || 14;
+        D.sessions = v1.sessions.map(s => ({
+          ...s,
+          entries: s.entries.map(e => ({
+            member: e.member,
+            note: e.note || '',
+            scores: { '전반적 컨디션': Math.round(e.mood / 3 * 5) || 3 }
+          }))
+        }));
+        save();
+      }
+    } catch(e) {}
+  }
+})();
+
+// ==================== Utils ====================
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2000);
+}
+
+function scoreEmoji(v) { return ['','😫','😟','😐','🙂','😊'][v] || '-'; }
+function scoreLabel(v) { return ['','최하','하','중','상','최상'][v] || '-'; }
+function scoreBadgeClass(v) { return 'mood-' + Math.max(1, Math.min(5, Math.round(v))); }
+
+function formatDate(d) {
+  return new Date(d).toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric'});
+}
+
+function avgScores(entry) {
+  const vals = Object.values(entry.scores || {});
+  return vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : 0;
+}
+
+function sessionAvg(session) {
+  const avgs = session.entries.map(e => avgScores(e));
+  return avgs.length ? avgs.reduce((a,b)=>a+b,0)/avgs.length : 0;
+}
+
+function memberColor(idx) {
+  const colors = ['#6366f1','#22c55e','#f59e0b','#ef4444','#38bdf8','#a855f7','#ec4899','#14b8a6','#f97316','#84cc16'];
+  return colors[idx % colors.length];
+}
+
+// ==================== Tabs ====================
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById(tab.dataset.tab).classList.add('active');
+    const fn = { checkin:renderCheckin, anonymous:renderAnonymous, dashboard:renderDashboard, history:renderHistory, actions:renderActions, kudos:renderKudos, settings:renderSettings };
+    if (fn[tab.dataset.tab]) fn[tab.dataset.tab]();
+  });
+});
+
+// ==================== Settings ====================
+function renderSettings() {
+  document.getElementById('frequency').value = D.frequency || 14;
+  renderMemberList();
+  renderCategoryList();
+  updateNextCheckinInfo();
+}
+
+function renderMemberList() {
+  const el = document.getElementById('member-list');
+  if (!D.members.length) { el.innerHTML = '<p style="color:var(--text-muted);font-size:13px;">팀원을 추가해주세요</p>'; return; }
+  el.innerHTML = D.members.map(m =>
+    `<span class="member-tag">${m} <span class="remove" data-name="${m}">&times;</span></span>`
+  ).join('');
+  el.querySelectorAll('.remove').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (confirm(`${btn.dataset.name}을(를) 삭제하시겠습니까?`)) {
+        D.members = D.members.filter(m => m !== btn.dataset.name);
+        save(); renderMemberList(); toast('삭제됨');
+      }
+    });
+  });
+}
+
+function renderCategoryList() {
+  const el = document.getElementById('category-list');
+  el.innerHTML = D.categories.map(c =>
+    `<span class="member-tag">${c} <span class="remove" data-name="${c}">&times;</span></span>`
+  ).join('');
+  el.querySelectorAll('.remove').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (D.categories.length <= 1) { toast('최소 1개 카테고리가 필요합니다'); return; }
+      if (confirm(`"${btn.dataset.name}" 카테고리를 삭제하시겠습니까?`)) {
+        D.categories = D.categories.filter(c => c !== btn.dataset.name);
+        save(); renderCategoryList(); toast('삭제됨');
+      }
+    });
+  });
+}
+
+function updateNextCheckinInfo() {
+  const info = document.getElementById('next-checkin-info');
+  if (!D.sessions.length) { info.textContent = '아직 체크인 기록이 없습니다.'; return; }
+  const last = D.sessions[D.sessions.length-1];
+  const next = new Date(last.date);
+  next.setDate(next.getDate() + (D.frequency||14));
+  const today = new Date();
+  const diff = Math.ceil((next - today)/(1000*60*60*24));
+  const urgency = diff <= 0 ? ' (체크인 필요!)' : diff <= 3 ? ` (${diff}일 남음)` : '';
+  info.textContent = `마지막: ${formatDate(last.date)} | 다음: ${formatDate(next)}${urgency}`;
+}
+
+document.getElementById('add-member').addEventListener('click', () => {
+  const input = document.getElementById('new-member');
+  const name = input.value.trim();
+  if (!name) return;
+  if (D.members.includes(name)) { toast('이미 등록됨'); return; }
+  D.members.push(name); save(); input.value = ''; renderMemberList(); toast(`${name} 추가됨`);
+});
+document.getElementById('new-member').addEventListener('keydown', e => { if(e.key==='Enter') document.getElementById('add-member').click(); });
+
+document.getElementById('add-category').addEventListener('click', () => {
+  const input = document.getElementById('new-category');
+  const name = input.value.trim();
+  if (!name) return;
+  if (D.categories.includes(name)) { toast('이미 존재함'); return; }
+  D.categories.push(name); save(); input.value = ''; renderCategoryList(); toast(`"${name}" 추가됨`);
+});
+document.getElementById('new-category').addEventListener('keydown', e => { if(e.key==='Enter') document.getElementById('add-category').click(); });
+
+document.getElementById('frequency').addEventListener('change', e => {
+  D.frequency = parseInt(e.target.value); save(); updateNextCheckinInfo(); toast('주기 변경됨');
+});
+
+// ==================== Checkin ====================
+function renderCheckin() {
+  document.getElementById('checkin-date').value = new Date().toISOString().split('T')[0];
+  const el = document.getElementById('checkin-members');
+  if (!D.members.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">👥</div><p>설정에서 팀원을 먼저 추가해주세요</p></div>'; return; }
+
+  el.innerHTML = D.members.map(m => `
+    <div class="checkin-item" data-member="${m}">
+      <div class="checkin-item-header">
+        <span class="checkin-name">${m}</span>
+      </div>
+      ${D.categories.map(cat => `
+        <div class="category-row">
+          <span class="category-label">${cat}</span>
+          <div class="scale-buttons">
+            ${[1,2,3,4,5].map(v => `<button class="scale-btn" data-member="${m}" data-cat="${cat}" data-val="${v}" title="${scoreLabel(v)}">${scoreEmoji(v)}</button>`).join('')}
+          </div>
+        </div>
+      `).join('')}
+      <textarea class="checkin-note" data-member="${m}" placeholder="코멘트 (선택)" rows="1"></textarea>
+    </div>
+  `).join('');
+
+  el.querySelectorAll('.scale-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const {member, cat} = btn.dataset;
+      el.querySelectorAll(`.scale-btn[data-member="${member}"][data-cat="${cat}"]`).forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+    });
+  });
+}
+
+document.getElementById('save-checkin').addEventListener('click', () => {
+  const date = document.getElementById('checkin-date').value;
+  const note = document.getElementById('session-note').value.trim();
+  if (!date) { toast('날짜를 선택해주세요'); return; }
+  if (!D.members.length) { toast('팀원을 먼저 추가해주세요'); return; }
+
+  const entries = [];
+  D.members.forEach(m => {
+    const scores = {};
+    let hasAny = false;
+    D.categories.forEach(cat => {
+      const sel = document.querySelector(`.scale-btn[data-member="${m}"][data-cat="${cat}"].selected`);
+      if (sel) { scores[cat] = parseInt(sel.dataset.val); hasAny = true; }
+    });
+    if (hasAny) {
+      const noteEl = document.querySelector(`.checkin-note[data-member="${m}"]`);
+      entries.push({ member:m, scores, note: noteEl ? noteEl.value.trim() : '' });
+    }
+  });
+
+  if (!entries.length) { toast('최소 한 명의 컨디션을 선택해주세요'); return; }
+  D.sessions.push({ id:Date.now(), date, sessionNote:note, entries });
+  save(); toast('저장되었습니다!'); document.getElementById('session-note').value=''; renderCheckin();
+});
+
+// ==================== Anonymous Checkin ====================
+function renderAnonymous() {
+  const managerView = document.getElementById('anon-manager-view');
+  const inputView = document.getElementById('anon-input-view');
+  document.getElementById('anon-date').value = new Date().toISOString().split('T')[0];
+
+  if (D.anonSession && D.anonSession.open) {
+    document.getElementById('open-anon-session').style.display = 'none';
+    document.getElementById('close-anon-session').style.display = '';
+    renderAnonStatus();
+    inputView.style.display = '';
+    renderAnonInput();
+  } else {
+    document.getElementById('open-anon-session').style.display = '';
+    document.getElementById('close-anon-session').style.display = 'none';
+    document.getElementById('anon-status').innerHTML = '';
+    inputView.style.display = 'none';
+  }
+}
+
+function renderAnonStatus() {
+  const s = D.anonSession;
+  if (!s) return;
+  const submitted = s.entries.map(e => e.member);
+  const pending = D.members.filter(m => !submitted.includes(m));
+  document.getElementById('anon-status').innerHTML = `
+    <div style="margin-top:12px;">
+      <p style="font-size:13px;"><strong style="color:var(--good);">${submitted.length}명 제출</strong> / ${D.members.length}명 중</p>
+      ${pending.length ? `<p style="font-size:12px;color:var(--text-muted);margin-top:4px;">미제출: ${pending.join(', ')}</p>` : '<p style="font-size:12px;color:var(--good);margin-top:4px;">전원 제출 완료!</p>'}
+    </div>
+  `;
+}
+
+function renderAnonInput() {
+  const s = D.anonSession;
+  if (!s) return;
+  const selectEl = document.getElementById('anon-member-select');
+  const submitted = s.entries.map(e => e.member);
+
+  selectEl.innerHTML = D.members.map(m => {
+    const done = submitted.includes(m);
+    return `<button class="anon-member-btn ${done?'':'selectable'}" data-member="${m}" ${done?'disabled':''} style="${done?'opacity:.4;cursor:default;':''}">
+      ${m} ${done?'<span style="font-size:11px;color:var(--good);">&#10003;</span>':''}
+    </button>`;
+  }).join('');
+
+  selectEl.querySelectorAll('.anon-member-btn.selectable').forEach(btn => {
+    btn.addEventListener('click', () => {
+      selectEl.querySelectorAll('.anon-member-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      renderAnonForm(btn.dataset.member);
+    });
+  });
+}
+
+function renderAnonForm(member) {
+  const formEl = document.getElementById('anon-input-form');
+  formEl.style.display = '';
+  document.getElementById('submit-anon').style.display = '';
+
+  formEl.innerHTML = `
+    <h4 style="margin:16px 0 8px;">${member}님의 컨디션</h4>
+    ${D.categories.map(cat => `
+      <div class="category-row">
+        <span class="category-label">${cat}</span>
+        <div class="scale-buttons">
+          ${[1,2,3,4,5].map(v => `<button class="scale-btn anon-scale" data-cat="${cat}" data-val="${v}" title="${scoreLabel(v)}">${scoreEmoji(v)}</button>`).join('')}
+        </div>
+      </div>
+    `).join('')}
+    <textarea class="checkin-note" id="anon-note" placeholder="하고 싶은 말 (선택)" rows="2" style="margin-top:8px;"></textarea>
+  `;
+
+  formEl.querySelectorAll('.anon-scale').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const cat = btn.dataset.cat;
+      formEl.querySelectorAll(`.anon-scale[data-cat="${cat}"]`).forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+    });
+  });
+}
+
+document.getElementById('open-anon-session').addEventListener('click', () => {
+  if (!D.members.length) { toast('팀원을 먼저 추가해주세요'); return; }
+  D.anonSession = {
+    open: true,
+    date: document.getElementById('anon-date').value,
+    sessionNote: document.getElementById('anon-session-note').value.trim(),
+    entries: []
+  };
+  save(); renderAnonymous(); toast('익명 세션이 열렸습니다');
+});
+
+document.getElementById('close-anon-session').addEventListener('click', () => {
+  if (!D.anonSession || !D.anonSession.entries.length) { toast('제출된 응답이 없습니다'); return; }
+  D.sessions.push({
+    id: Date.now(),
+    date: D.anonSession.date,
+    sessionNote: (D.anonSession.sessionNote ? D.anonSession.sessionNote + ' ' : '') + '(익명)',
+    entries: D.anonSession.entries
+  });
+  D.anonSession = null;
+  save(); renderAnonymous(); toast('세션이 저장되었습니다!');
+});
+
+document.getElementById('submit-anon').addEventListener('click', () => {
+  const selectedBtn = document.querySelector('.anon-member-btn.selected');
+  if (!selectedBtn) { toast('이름을 선택해주세요'); return; }
+  const member = selectedBtn.dataset.member;
+
+  const scores = {};
+  let hasAny = false;
+  D.categories.forEach(cat => {
+    const sel = document.querySelector(`.anon-scale[data-cat="${cat}"].selected`);
+    if (sel) { scores[cat] = parseInt(sel.dataset.val); hasAny = true; }
+  });
+  if (!hasAny) { toast('최소 한 항목을 선택해주세요'); return; }
+
+  const noteEl = document.getElementById('anon-note');
+  D.anonSession.entries.push({ member, scores, note: noteEl ? noteEl.value.trim() : '' });
+  save();
+  document.getElementById('anon-input-form').style.display = 'none';
+  document.getElementById('submit-anon').style.display = 'none';
+  renderAnonInput(); renderAnonStatus();
+  toast(`${member}님 제출 완료!`);
+});
+
+// ==================== Dashboard ====================
+let charts = {};
+
+function destroyChart(key) { if(charts[key]) { charts[key].destroy(); delete charts[key]; } }
+
+function renderDashboard() {
+  const sessions = D.sessions;
+
+  // Stats
+  document.getElementById('stat-sessions').textContent = sessions.length;
+  document.getElementById('stat-members').textContent = D.members.length;
+
+  if (sessions.length) {
+    const allAvgs = sessions.map(s => sessionAvg(s));
+    const totalAvg = (allAvgs.reduce((a,b)=>a+b,0)/allAvgs.length).toFixed(1);
+    document.getElementById('stat-avg').textContent = totalAvg;
+    const latestAvg = sessionAvg(sessions[sessions.length-1]).toFixed(1);
+    document.getElementById('stat-latest-avg').textContent = latestAvg;
+  } else {
+    document.getElementById('stat-avg').textContent = '-';
+    document.getElementById('stat-latest-avg').textContent = '-';
+  }
+
+  renderAlerts();
+  renderTrendChart();
+  renderMemberTrendChart();
+  renderCategoryChart();
+  renderLatestDetail();
+}
+
+function renderAlerts() {
+  const container = document.getElementById('alert-container');
+  if (D.sessions.length < 2) { container.innerHTML = ''; return; }
+
+  const alerts = [];
+
+  // Check consecutive drops per member
+  D.members.forEach(m => {
+    const memberSessions = D.sessions.filter(s => s.entries.some(e => e.member === m));
+    if (memberSessions.length < 2) return;
+    const recent = memberSessions.slice(-3);
+    const avgs = recent.map(s => { const e = s.entries.find(e => e.member === m); return e ? avgScores(e) : null; }).filter(v => v !== null);
+    if (avgs.length >= 2) {
+      let dropping = true;
+      for (let i = 1; i < avgs.length; i++) { if (avgs[i] >= avgs[i-1]) { dropping = false; break; } }
+      if (dropping && avgs.length >= 2) {
+        alerts.push({ member:m, type:'drop', count:avgs.length, latest: avgs[avgs.length-1] });
+      }
+    }
+    // Low score alert
+    if (avgs.length && avgs[avgs.length-1] <= 2) {
+      alerts.push({ member:m, type:'low', score: avgs[avgs.length-1] });
+    }
+  });
+
+  if (!alerts.length) { container.innerHTML = ''; return; }
+
+  const unique = [];
+  const seen = new Set();
+  alerts.forEach(a => { const key = a.member+a.type; if(!seen.has(key)){seen.add(key);unique.push(a);} });
+
+  container.innerHTML = `
+    <div class="alert-banner">
+      <h4>주의가 필요한 팀원</h4>
+      ${unique.map(a => {
+        if (a.type === 'drop') return `<div class="alert-item"><strong>${a.member}</strong> — ${a.count}회 연속 하락 중 (현재 ${a.latest.toFixed(1)})</div>`;
+        if (a.type === 'low') return `<div class="alert-item"><strong>${a.member}</strong> — 최근 점수 ${a.score.toFixed(1)}로 낮음</div>`;
+        return '';
+      }).join('')}
+    </div>
+  `;
+}
+
+function renderTrendChart() {
+  destroyChart('trend');
+  const ctx = document.getElementById('trend-chart').getContext('2d');
+  const sessions = D.sessions;
+  if (!sessions.length) { charts.trend = new Chart(ctx,{type:'line',data:{labels:[],datasets:[]},options:{responsive:true,maintainAspectRatio:false}}); return; }
+
+  charts.trend = new Chart(ctx, {
+    type:'line',
+    data:{
+      labels: sessions.map(s => formatDate(s.date)),
+      datasets:[{
+        label:'팀 평균', data: sessions.map(s => sessionAvg(s).toFixed(2)),
+        borderColor:'#6366f1', backgroundColor:'rgba(99,102,241,.1)', fill:true, tension:.3,
+        pointRadius:6, pointHoverRadius:8, borderWidth:3
+      }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      scales:{
+        y:{ min:0.5, max:5.5, ticks:{ stepSize:1, callback:v=>[,'최하','하','중','상','최상'][v]||'', color:'#94a3b8' }, grid:{color:'rgba(71,85,105,.3)'} },
+        x:{ ticks:{color:'#94a3b8',maxRotation:45}, grid:{display:false} }
+      },
+      plugins:{
+        legend:{labels:{color:'#f1f5f9'}},
+        tooltip:{ callbacks:{ label:c=>`평균: ${Number(c.raw).toFixed(1)}` } }
+      }
+    }
+  });
+}
+
+function renderMemberTrendChart() {
+  destroyChart('memberTrend');
+  const ctx = document.getElementById('member-trend-chart').getContext('2d');
+  const sessions = D.sessions;
+  if (!sessions.length || !D.members.length) { charts.memberTrend = new Chart(ctx,{type:'line',data:{labels:[],datasets:[]},options:{responsive:true,maintainAspectRatio:false}}); return; }
+
+  const datasets = D.members.map((m,i) => ({
+    label: m,
+    data: sessions.map(s => {
+      const e = s.entries.find(e => e.member === m);
+      return e ? avgScores(e).toFixed(2) : null;
+    }),
+    borderColor: memberColor(i),
+    backgroundColor: 'transparent',
+    tension:.3, borderWidth:2, pointRadius:4, pointHoverRadius:6, spanGaps:true
+  }));
+
+  charts.memberTrend = new Chart(ctx, {
+    type:'line',
+    data:{ labels: sessions.map(s => formatDate(s.date)), datasets },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      scales:{
+        y:{ min:0.5, max:5.5, ticks:{ stepSize:1, callback:v=>[,'최하','하','중','상','최상'][v]||'', color:'#94a3b8' }, grid:{color:'rgba(71,85,105,.3)'} },
+        x:{ ticks:{color:'#94a3b8',maxRotation:45}, grid:{display:false} }
+      },
+      plugins:{
+        legend:{ labels:{color:'#f1f5f9', usePointStyle:true, pointStyle:'circle'} },
+        tooltip:{ callbacks:{ label:c=>`${c.dataset.label}: ${Number(c.raw).toFixed(1)}` } }
+      }
+    }
+  });
+}
+
+function renderCategoryChart() {
+  destroyChart('category');
+  const ctx = document.getElementById('category-chart').getContext('2d');
+  if (!D.sessions.length) { charts.category = new Chart(ctx,{type:'bar',data:{labels:[],datasets:[]},options:{responsive:true,maintainAspectRatio:false}}); return; }
+
+  // Average per category across all sessions
+  const catAvgs = D.categories.map(cat => {
+    let sum=0, cnt=0;
+    D.sessions.forEach(s => s.entries.forEach(e => {
+      if (e.scores && e.scores[cat] !== undefined) { sum += e.scores[cat]; cnt++; }
+    }));
+    return cnt ? (sum/cnt) : 0;
+  });
+
+  // Latest session per category
+  const latest = D.sessions[D.sessions.length-1];
+  const latestCatAvgs = D.categories.map(cat => {
+    let sum=0, cnt=0;
+    latest.entries.forEach(e => {
+      if (e.scores && e.scores[cat] !== undefined) { sum += e.scores[cat]; cnt++; }
+    });
+    return cnt ? (sum/cnt) : 0;
+  });
+
+  const catColors = catAvgs.map(v => {
+    if(v>=4) return 'rgba(34,197,94,.7)';
+    if(v>=3) return 'rgba(245,158,11,.7)';
+    return 'rgba(239,68,68,.7)';
+  });
+
+  charts.category = new Chart(ctx, {
+    type:'bar',
+    data:{
+      labels: D.categories,
+      datasets:[
+        { label:'전체 평균', data:catAvgs.map(v=>v.toFixed(2)), backgroundColor:catColors, borderRadius:8, barPercentage:.6 },
+        { label:'최근 세션', data:latestCatAvgs.map(v=>v.toFixed(2)), backgroundColor:'rgba(99,102,241,.5)', borderRadius:8, barPercentage:.6 }
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      scales:{
+        y:{ min:0, max:5.5, ticks:{ stepSize:1, callback:v=>[,'최하','하','중','상','최상'][v]||'', color:'#94a3b8' }, grid:{color:'rgba(71,85,105,.3)'} },
+        x:{ ticks:{color:'#f1f5f9'}, grid:{display:false} }
+      },
+      plugins:{
+        legend:{ labels:{color:'#f1f5f9'} },
+        tooltip:{ callbacks:{ label:c=>`${c.dataset.label}: ${Number(c.raw).toFixed(1)}` } }
+      }
+    }
+  });
+}
+
+function renderLatestDetail() {
+  const el = document.getElementById('latest-session-detail');
+  const sessions = D.sessions;
+  if (!sessions.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">📊</div><p>체크인 데이터가 없습니다</p></div>'; return; }
+
+  const latest = sessions[sessions.length-1];
+  const prev = sessions.length >= 2 ? sessions[sessions.length-2] : null;
+
+  el.innerHTML = `
+    <p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">${formatDate(latest.date)}${latest.sessionNote?' — '+latest.sessionNote:''}</p>
+    <table class="history-table">
+      <thead><tr><th>이름</th>${D.categories.map(c=>`<th>${c}</th>`).join('')}<th>평균</th><th>변화</th></tr></thead>
+      <tbody>
+        ${latest.entries.map(e => {
+          const avg = avgScores(e);
+          let change = '';
+          if (prev) {
+            const prevEntry = prev.entries.find(pe => pe.member === e.member);
+            if (prevEntry) {
+              const prevAvg = avgScores(prevEntry);
+              const diff = avg - prevAvg;
+              if (diff > 0.1) change = `<span class="change-up">+${diff.toFixed(1)} ↑</span>`;
+              else if (diff < -0.1) change = `<span class="change-down">${diff.toFixed(1)} ↓</span>`;
+              else change = `<span class="change-same">→</span>`;
+            }
+          }
+          return `<tr>
+            <td><strong>${e.member}</strong></td>
+            ${D.categories.map(c => `<td><span class="mood-badge ${scoreBadgeClass(e.scores[c]||0)}">${e.scores[c] ? scoreEmoji(e.scores[c]) : '-'}</span></td>`).join('')}
+            <td><span class="mood-badge ${scoreBadgeClass(avg)}">${avg.toFixed(1)}</span></td>
+            <td>${change}</td>
+          </tr>
+          ${e.note ? `<tr><td colspan="${D.categories.length+3}" style="color:var(--text-muted);font-size:12px;padding-top:0;">💬 ${e.note}</td></tr>` : ''}`;
+        }).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+// ==================== History ====================
+function renderHistory() {
+  const memberSelect = document.getElementById('history-member');
+  const cur = memberSelect.value;
+  memberSelect.innerHTML = '<option value="all">전체</option>' + D.members.map(m=>`<option value="${m}">${m}</option>`).join('');
+  memberSelect.value = cur || 'all';
+
+  const period = document.getElementById('history-period').value;
+  const memberFilter = document.getElementById('history-member').value;
+  const container = document.getElementById('history-content');
+
+  let sessions = [...D.sessions].reverse();
+  if (period !== 'all') {
+    const cutoff = new Date(); cutoff.setMonth(cutoff.getMonth()-parseInt(period));
+    sessions = sessions.filter(s => new Date(s.date) >= cutoff);
+  }
+
+  if (!sessions.length) { container.innerHTML = '<div class="empty"><div class="empty-icon">📋</div><p>기록이 없습니다</p></div>'; return; }
+
+  // Find previous session for change comparison
+  const allSorted = [...D.sessions];
+
+  container.innerHTML = sessions.map(s => {
+    let entries = s.entries;
+    if (memberFilter !== 'all') entries = entries.filter(e => e.member === memberFilter);
+    if (!entries.length) return '';
+
+    const avg = entries.reduce((a,e) => a+avgScores(e),0)/entries.length;
+    const sIdx = allSorted.findIndex(ss => ss.id === s.id);
+    const prev = sIdx > 0 ? allSorted[sIdx-1] : null;
+
+    return `
+      <div class="card">
+        <div class="session-header">
+          <h3>${formatDate(s.date)} ${s.sessionNote?`<span style="font-weight:400;font-size:13px;color:var(--text-muted);">— ${s.sessionNote}</span>`:''}
+            <span class="mood-badge ${scoreBadgeClass(avg)}" style="margin-left:8px;">평균 ${avg.toFixed(1)}</span>
+          </h3>
+          <button class="btn btn-danger btn-sm" onclick="deleteSession(${s.id})">삭제</button>
+        </div>
+        <table class="history-table">
+          <thead><tr><th>이름</th>${D.categories.map(c=>`<th>${c}</th>`).join('')}<th>평균</th><th>변화</th><th>코멘트</th></tr></thead>
+          <tbody>
+            ${entries.map(e => {
+              const eAvg = avgScores(e);
+              let change = '';
+              if (prev) {
+                const pe = prev.entries.find(pe => pe.member === e.member);
+                if (pe) {
+                  const d = eAvg - avgScores(pe);
+                  if(d>0.1) change=`<span class="change-up">+${d.toFixed(1)} ↑</span>`;
+                  else if(d<-0.1) change=`<span class="change-down">${d.toFixed(1)} ↓</span>`;
+                  else change=`<span class="change-same">→</span>`;
+                }
+              }
+              return `<tr>
+                <td>${e.member}</td>
+                ${D.categories.map(c=>`<td><span class="mood-badge ${scoreBadgeClass(e.scores[c]||0)}">${e.scores[c]?scoreEmoji(e.scores[c]):'-'}</span></td>`).join('')}
+                <td><span class="mood-badge ${scoreBadgeClass(eAvg)}">${eAvg.toFixed(1)}</span></td>
+                <td>${change}</td>
+                <td style="color:var(--text-muted);font-size:12px;">${e.note||'-'}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }).join('');
+}
+
+window.deleteSession = function(id) {
+  if(!confirm('이 세션을 삭제하시겠습니까?')) return;
+  D.sessions = D.sessions.filter(s => s.id !== id); save(); renderHistory(); toast('삭제됨');
+};
+
+document.getElementById('history-period').addEventListener('change', renderHistory);
+document.getElementById('history-member').addEventListener('change', renderHistory);
+
+// ==================== Actions ====================
+function renderActions() {
+  const memberSelect = document.getElementById('action-member');
+  memberSelect.innerHTML = D.members.map(m=>`<option value="${m}">${m}</option>`).join('');
+
+  const pending = D.actions.filter(a => !a.done);
+  const done = D.actions.filter(a => a.done);
+
+  document.getElementById('actions-pending').innerHTML = pending.length
+    ? pending.map((a,i) => actionItemHTML(a, D.actions.indexOf(a))).join('')
+    : '<p style="color:var(--text-muted);font-size:13px;padding:8px 0;">진행 중인 항목이 없습니다</p>';
+
+  document.getElementById('actions-done').innerHTML = done.length
+    ? done.map((a,i) => actionItemHTML(a, D.actions.indexOf(a))).join('')
+    : '<p style="color:var(--text-muted);font-size:13px;padding:8px 0;">완료된 항목이 없습니다</p>';
+}
+
+function actionItemHTML(a, idx) {
+  const typeLabels = {
+    '1on1':'1:1 미팅', 'followup':'후속 확인', 'support':'지원 필요', 'other':'기타'
+  };
+  return `
+    <div class="action-item">
+      <button class="action-check ${a.done?'done':''}" onclick="toggleAction(${idx})">${a.done?'✓':''}</button>
+      <div style="flex:1;">
+        <div class="action-text ${a.done?'done':''}">${a.text}</div>
+        <div class="action-meta"><strong>${a.member}</strong> · ${typeLabels[a.type]||a.type} · ${formatDate(a.date)}</div>
+      </div>
+      <button class="action-delete" onclick="deleteAction(${idx})">&times;</button>
+    </div>
+  `;
+}
+
+window.toggleAction = function(idx) { D.actions[idx].done = !D.actions[idx].done; save(); renderActions(); };
+window.deleteAction = function(idx) { D.actions.splice(idx,1); save(); renderActions(); toast('삭제됨'); };
+
+document.getElementById('add-action').addEventListener('click', () => {
+  const member = document.getElementById('action-member').value;
+  const type = document.getElementById('action-type').value;
+  const text = document.getElementById('action-text').value.trim();
+  if (!text) { toast('내용을 입력해주세요'); return; }
+  D.actions.push({ member, type, text, done:false, date:new Date().toISOString().split('T')[0] });
+  save(); document.getElementById('action-text').value=''; renderActions(); toast('추가됨');
+});
+
+// ==================== Kudos ====================
+function renderKudos() {
+  const fromSel = document.getElementById('kudos-from');
+  const toSel = document.getElementById('kudos-to');
+  fromSel.innerHTML = D.members.map(m=>`<option value="${m}">${m}</option>`).join('');
+  toSel.innerHTML = D.members.map(m=>`<option value="${m}">${m}</option>`).join('');
+
+  const wall = document.getElementById('kudos-wall');
+  if (!D.kudos.length) {
+    wall.innerHTML = '<div class="empty"><div class="empty-icon">💝</div><p>아직 응원이 없습니다. 첫 번째 응원을 보내보세요!</p></div>';
+    return;
+  }
+
+  wall.innerHTML = [...D.kudos].reverse().map((k,i) => {
+    const realIdx = D.kudos.length - 1 - i;
+    return `
+      <div class="kudos-item">
+        <div class="kudos-header">
+          <span><span class="kudos-from">${k.from}</span> → <span class="kudos-to">${k.to}</span></span>
+          <span>
+            <span class="kudos-date">${formatDate(k.date)}</span>
+            <button class="kudos-delete" onclick="deleteKudos(${realIdx})">&times;</button>
+          </span>
+        </div>
+        <div class="kudos-msg">"${k.message}"</div>
+      </div>
+    `;
+  }).join('');
+}
+
+window.deleteKudos = function(idx) { D.kudos.splice(idx,1); save(); renderKudos(); };
+
+document.getElementById('send-kudos').addEventListener('click', () => {
+  const from = document.getElementById('kudos-from').value;
+  const to = document.getElementById('kudos-to').value;
+  const msg = document.getElementById('kudos-msg').value.trim();
+  if (!msg) { toast('메시지를 입력해주세요'); return; }
+  if (from === to) { toast('본인에게는 보낼 수 없습니다'); return; }
+  D.kudos.push({ from, to, message:msg, date:new Date().toISOString().split('T')[0] });
+  save(); document.getElementById('kudos-msg').value=''; renderKudos(); toast(`${to}에게 응원 전달!`);
+});
+
+// ==================== Data Management ====================
+document.getElementById('export-data').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(D,null,2)],{type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `healthcheck-${new Date().toISOString().split('T')[0]}.json`;
+  a.click(); toast('다운로드 시작');
+});
+
+document.getElementById('import-data').addEventListener('click', () => document.getElementById('import-file').click());
+
+document.getElementById('import-file').addEventListener('change', e => {
+  const file = e.target.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const imported = JSON.parse(ev.target.result);
+      if (imported.members && imported.sessions) {
+        D = imported;
+        if(!D.categories) D.categories=[...CATEGORIES_DEFAULT];
+        if(!D.actions) D.actions=[];
+        if(!D.kudos) D.kudos=[];
+        save(); renderSettings(); toast('가져오기 완료');
+      } else { toast('유효하지 않은 파일'); }
+    } catch { toast('파일 읽기 실패'); }
+  };
+  reader.readAsText(file);
+});
+
+document.getElementById('reset-data').addEventListener('click', () => {
+  if(!confirm('모든 데이터를 초기화하시겠습니까?')) return;
+  D = { members:[], sessions:[], frequency:14, categories:[...CATEGORIES_DEFAULT], actions:[], kudos:[], anonSession:null };
+  save(); renderSettings(); renderCheckin(); toast('초기화 완료');
+});
+
+// ==================== Init ====================
+renderCheckin();
+renderSettings();
+</script>
+</body>
+</html>
